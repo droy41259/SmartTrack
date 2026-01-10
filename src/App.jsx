@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   LayoutDashboard, 
   Plus, 
@@ -12,12 +12,9 @@ import {
   ShoppingBag, 
   Activity, 
   MoreHorizontal, 
-  Zap, 
   Smartphone,
-  Calendar,
   Search,
   LogOut,
-  User,
   X,
   Sparkles,
   Loader2,
@@ -53,8 +50,7 @@ import {
   doc, 
   onSnapshot,
   query,
-  setDoc,
-  getDoc
+  setDoc
 } from 'firebase/firestore';
 
 // --- Configuration ---
@@ -214,7 +210,15 @@ const BarGraph = ({ data, isDark }) => {
 const DonutChart = ({ data, isDark }) => {
     const chartData = data.filter(d => d.value > 0).sort((a, b) => b.value - a.value);
     const total = chartData.reduce((acc, curr) => acc + curr.value, 0);
-    let cumulativePercent = 0;
+
+    let currentAngle = 0;
+    const slices = chartData.map(slice => {
+        const percent = slice.value / total;
+        const startAngle = currentAngle;
+        // eslint-disable-next-line react-hooks/immutability
+        currentAngle += percent * 360;
+        return { ...slice, percent, startAngle };
+    });
 
     if (total === 0) return (
         <div className="flex flex-col items-center justify-center h-48 text-gray-400">
@@ -226,12 +230,9 @@ const DonutChart = ({ data, isDark }) => {
     return (
         <div className="relative w-48 h-48 mx-auto my-4">
             <svg viewBox="0 0 100 100" className="transform -rotate-90 w-full h-full">
-                {chartData.map((slice, i) => {
-                    const percent = slice.value / total;
+                {slices.map((slice, i) => {
                     const dashArray = 2 * Math.PI * 40;
-                    const dashOffset = dashArray * (1 - percent);
-                    const rotation = cumulativePercent * 360;
-                    cumulativePercent += percent;
+                    const dashOffset = dashArray * (1 - slice.percent);
                     return (
                         <circle
                             key={i}
@@ -243,7 +244,7 @@ const DonutChart = ({ data, isDark }) => {
                             strokeWidth="15"
                             strokeDasharray={dashArray}
                             strokeDashoffset={dashOffset}
-                            transform={`rotate(${rotation} 50 50)`}
+                            transform={`rotate(${slice.startAngle} 50 50)`}
                             className="transition-all duration-500 ease-out hover:opacity-80"
                         />
                     );
@@ -322,6 +323,7 @@ const AuthScreen = ({ isDark }) => {
                             onChange={(e) => setEmail(e.target.value)}
                             className={`w-full px-5 py-4 rounded-xl border focus:ring-2 focus:ring-blue-500 outline-none transition-all font-medium ${isDark ? 'bg-slate-700 border-slate-600 text-white placeholder-gray-400' : 'bg-gray-50 border-gray-200 text-gray-900'}`}
                             placeholder="Email address"
+                            aria-label="Email address"
                         />
                     </div>
                     <div>
@@ -332,6 +334,7 @@ const AuthScreen = ({ isDark }) => {
                             onChange={(e) => setPassword(e.target.value)}
                             className={`w-full px-5 py-4 rounded-xl border focus:ring-2 focus:ring-blue-500 outline-none transition-all font-medium ${isDark ? 'bg-slate-700 border-slate-600 text-white placeholder-gray-400' : 'bg-gray-50 border-gray-200 text-gray-900'}`}
                             placeholder="Password"
+                            aria-label="Password"
                         />
                     </div>
 
@@ -368,7 +371,7 @@ const AuthScreen = ({ isDark }) => {
     )
 }
 
-const AIAdvisorModal = ({ isOpen, onClose, transactions, isDark, creditCards }) => {
+const AIAdvisorModal = ({ isOpen, onClose, transactions, isDark }) => {
     const [analysis, setAnalysis] = useState('');
     const [loading, setLoading] = useState(true);
 
@@ -379,6 +382,7 @@ const AIAdvisorModal = ({ isOpen, onClose, transactions, isDark, creditCards }) 
             setAnalysis("Not enough data to generate insights yet. Add some expenses!");
             setLoading(false);
         }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isOpen]);
 
     const generateAnalysis = async () => {
@@ -397,7 +401,7 @@ const AIAdvisorModal = ({ isOpen, onClose, transactions, isDark, creditCards }) 
         try {
             const result = await callGemini(prompt);
             setAnalysis(result);
-        } catch (e) {
+        } catch (e) { // eslint-disable-line no-unused-vars
             setAnalysis("Sorry, I couldn't generate the analysis right now.");
         } finally {
             setLoading(false);
@@ -409,7 +413,7 @@ const AIAdvisorModal = ({ isOpen, onClose, transactions, isDark, creditCards }) 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
             <div className={`w-full max-w-lg max-h-[80vh] overflow-y-auto p-6 rounded-3xl shadow-2xl relative ${isDark ? 'bg-slate-800 text-white' : 'bg-white text-gray-800'}`}>
-                <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-full hover:bg-gray-100 dark:hover:bg-slate-700"><X size={20} /></button>
+                <button onClick={onClose} aria-label="Close modal" className="absolute top-4 right-4 p-2 rounded-full hover:bg-gray-100 dark:hover:bg-slate-700"><X size={20} /></button>
                 
                 <div className="flex items-center gap-3 mb-6">
                     <div className="p-3 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-xl">
@@ -455,7 +459,7 @@ export default function App() {
     });
 
     // Filtering State
-    const [filterType, setFilterType] = useState('all'); 
+    const [filterType] = useState('all');
 
     // Form State
     const [description, setDescription] = useState('');
@@ -463,7 +467,6 @@ export default function App() {
     const [category, setCategory] = useState('misc');
     const [paymentMethod, setPaymentMethod] = useState('daily');
     const [selectedCardId, setSelectedCardId] = useState('');
-    const [autoDetected, setAutoDetected] = useState(false);
     const [date, setDate] = useState(getLocalDateString());
 
     // AI Features State
@@ -474,7 +477,9 @@ export default function App() {
     // --- Authentication ---
     useEffect(() => {
         const initAuth = async () => {
+            // eslint-disable-next-line no-undef
             if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                // eslint-disable-next-line no-undef
                 await signInWithCustomToken(auth, __initial_auth_token);
             } 
         };
@@ -573,12 +578,7 @@ export default function App() {
     }, [transactions]);
 
     const thisMonthSpent = useMemo(() => currentMonthTransactions.reduce((acc, t) => acc + t.amount, 0), [currentMonthTransactions]);
-    const totalSpent = useMemo(() => filteredTransactions.reduce((acc, t) => acc + t.amount, 0), [filteredTransactions]);
     
-    // Credit Logic
-    const creditTransactions = useMemo(() => currentMonthTransactions.filter(t => t.paymentMethod === 'credit'), [currentMonthTransactions]);
-    const totalCreditSpent = useMemo(() => creditTransactions.reduce((acc, t) => acc + t.amount, 0), [creditTransactions]);
-
     // Weekly Data for Chart
     const weeklyData = useMemo(() => {
         const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -810,11 +810,11 @@ export default function App() {
                             </span>
                         </div>
                         <div className="flex items-center gap-2">
-                            <button onClick={toggleTheme} className="p-2.5 rounded-xl hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-500 dark:text-gray-400 transition-colors">
+                            <button onClick={toggleTheme} aria-label={isDarkMode ? "Switch to light mode" : "Switch to dark mode"} className="p-2.5 rounded-xl hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-500 dark:text-gray-400 transition-colors">
                                 {isDarkMode ? <Sun size={20} /> : <Moon size={20} />}
                             </button>
                             <div className="h-6 w-px bg-gray-200 dark:bg-slate-700 mx-1"></div>
-                            <button onClick={handleSignOut} className="p-2.5 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/20 text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition-colors">
+                            <button onClick={handleSignOut} aria-label="Sign out" className="p-2.5 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/20 text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition-colors">
                                 <LogOut size={20} />
                             </button>
                         </div>
@@ -912,6 +912,7 @@ export default function App() {
                                         <input 
                                             type="text" 
                                             placeholder="Search..." 
+                                            aria-label="Search transactions"
                                             className="w-full pl-10 pr-4 py-3 rounded-xl bg-transparent text-sm focus:outline-none text-gray-800 dark:text-white placeholder-gray-400" 
                                         />
                                     </div>
@@ -952,7 +953,7 @@ export default function App() {
                                                                       </div>
                                                                     : <div className="text-[10px] bg-green-100 text-green-600 px-1.5 py-0.5 rounded font-bold flex items-center gap-1"><Banknote size={8}/> Daily</div>
                                                                 }
-                                                                <button onClick={() => handleDelete(t.id)} className="text-gray-300 hover:text-red-500 transition-colors"><X size={14}/></button>
+                                                                <button onClick={() => handleDelete(t.id)} aria-label="Delete transaction" className="text-gray-300 hover:text-red-500 transition-colors"><X size={14}/></button>
                                                             </div>
                                                         </div>
                                                     </div>
@@ -1003,7 +1004,7 @@ export default function App() {
                                                             <h4 className="font-bold text-lg">{card.name}</h4>
                                                             <p className="text-xs opacity-70">**** **** **** {1000 + idx}</p>
                                                         </div>
-                                                        <button onClick={() => handleDeleteCard(card.id)} className="opacity-50 hover:opacity-100"><Trash2 size={16} /></button>
+                                                        <button onClick={() => handleDeleteCard(card.id)} aria-label={`Delete card ${card.name}`} className="opacity-50 hover:opacity-100"><Trash2 size={16} /></button>
                                                     </div>
                                                     <div className="space-y-2">
                                                         <div className="flex justify-between text-xs font-medium opacity-90">
@@ -1152,10 +1153,23 @@ export default function App() {
                                             )}
 
                                             <div>
-                                                <div className="relative"><span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-bold text-xl">₹</span><input type="number" step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} className="w-full pl-10 pr-4 py-4 bg-gray-50 dark:bg-slate-700 border-2 border-transparent focus:border-blue-500 focus:bg-white dark:focus:bg-slate-800 rounded-2xl outline-none text-2xl font-bold text-gray-800 dark:text-white transition-all" placeholder="0.00" /></div>
+                                                <div className="relative"><span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-bold text-xl">₹</span><input type="number" step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Amount" className="w-full pl-10 pr-4 py-4 bg-gray-50 dark:bg-slate-700 border-2 border-transparent focus:border-blue-500 focus:bg-white dark:focus:bg-slate-800 rounded-2xl outline-none text-2xl font-bold text-gray-800 dark:text-white transition-all" placeholder="0.00" /></div>
                                             </div>
-                                            <div><input type="text" required value={description} onChange={(e) => setDescription(e.target.value)} className="w-full px-4 py-4 bg-gray-50 dark:bg-slate-700 border-2 border-transparent focus:border-blue-500 focus:bg-white dark:focus:bg-slate-800 rounded-2xl outline-none font-semibold text-gray-800 dark:text-white transition-all" placeholder="Description" /></div>
-                                            <div className="grid grid-cols-3 gap-3">{Object.values(CATEGORIES).map(cat => (<button key={cat.id} type="button" onClick={() => setCategory(cat.id)} className={`flex flex-col items-center gap-2 p-3 rounded-2xl border-2 transition-all ${category === cat.id ? `bg-blue-50 dark:bg-blue-900/20 border-blue-500 text-blue-700 dark:text-blue-400` : 'bg-white dark:bg-slate-800 border-transparent text-gray-400 hover:bg-gray-50 dark:hover:bg-slate-700'}`}><cat.icon size={24} /></button>))}</div>
+                                            <div><input type="text" required value={description} onChange={(e) => setDescription(e.target.value)} aria-label="Description" className="w-full px-4 py-4 bg-gray-50 dark:bg-slate-700 border-2 border-transparent focus:border-blue-500 focus:bg-white dark:focus:bg-slate-800 rounded-2xl outline-none font-semibold text-gray-800 dark:text-white transition-all" placeholder="Description" /></div>
+                                            <div className="grid grid-cols-3 gap-3">
+                                                {Object.values(CATEGORIES).map(cat => (
+                                                    <button
+                                                        key={cat.id}
+                                                        type="button"
+                                                        onClick={() => setCategory(cat.id)}
+                                                        aria-label={cat.label}
+                                                        className={`flex flex-col items-center gap-2 p-3 rounded-2xl border-2 transition-all ${category === cat.id ? `bg-blue-50 dark:bg-blue-900/20 border-blue-500 text-blue-700 dark:text-blue-400` : 'bg-white dark:bg-slate-800 border-transparent text-gray-400 hover:bg-gray-50 dark:hover:bg-slate-700'}`}
+                                                    >
+                                                        <cat.icon size={24} />
+                                                        <span className="text-[10px] font-medium">{cat.label}</span>
+                                                    </button>
+                                                ))}
+                                            </div>
                                             <button type="submit" className="w-full py-4 bg-blue-600 text-white font-bold rounded-2xl hover:bg-blue-700 active:scale-[0.98] transition-all shadow-lg shadow-blue-500/30 text-lg">Save</button>
                                         </form>
                                     )}
@@ -1170,6 +1184,7 @@ export default function App() {
                     onClick={() => setShowAIModal(true)}
                     className="fixed bottom-24 right-6 z-50 w-14 h-14 rounded-full bg-gradient-to-br from-purple-600 to-indigo-600 text-white shadow-xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform"
                     title="Ask AI Manager"
+                    aria-label="Open AI Assistant"
                 >
                     <Bot size={28} />
                 </button>
@@ -1180,16 +1195,15 @@ export default function App() {
                     onClose={() => setShowAIModal(false)} 
                     transactions={transactions}
                     isDark={isDarkMode}
-                    creditCards={creditCards}
                 />
 
                 {/* --- Bottom Nav --- */}
                 <nav className="glass-nav fixed bottom-0 left-0 right-0 h-20 pb-2 z-40 flex items-center justify-between px-6 md:justify-center md:gap-12">
-                    <button onClick={() => setView('dashboard')} className={`flex flex-col items-center gap-1 transition-colors ${view === 'dashboard' ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400'}`}><LayoutDashboard size={24} /><span className="text-[10px] font-medium">Overview</span></button>
-                    <button onClick={() => setView('history')} className={`flex flex-col items-center gap-1 transition-colors ${view === 'history' ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400'}`}><List size={24} /><span className="text-[10px] font-medium">History</span></button>
-                    <div className="relative -top-6"><button onClick={() => setView('add')} className={`w-14 h-14 rounded-full bg-gradient-to-tr from-blue-600 to-cyan-600 flex items-center justify-center text-white add-btn-shadow transition-transform hover:scale-105 active:scale-95 ${view === 'add' ? 'ring-4 ring-blue-100 dark:ring-blue-900' : ''}`}><Plus size={28} strokeWidth={3} /></button></div>
-                    <button onClick={() => setView('cards')} className={`flex flex-col items-center gap-1 transition-colors ${view === 'cards' ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400'}`}><CreditCard size={24} /><span className="text-[10px] font-medium">Cards</span></button>
-                    <button onClick={() => setView('budgets')} className={`flex flex-col items-center gap-1 transition-colors ${view === 'budgets' ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400'}`}><Target size={24} /><span className="text-[10px] font-medium">Budgets</span></button>
+                    <button onClick={() => setView('dashboard')} aria-current={view === 'dashboard' ? 'page' : undefined} className={`flex flex-col items-center gap-1 transition-colors ${view === 'dashboard' ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400'}`}><LayoutDashboard size={24} /><span className="text-[10px] font-medium">Overview</span></button>
+                    <button onClick={() => setView('history')} aria-current={view === 'history' ? 'page' : undefined} className={`flex flex-col items-center gap-1 transition-colors ${view === 'history' ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400'}`}><List size={24} /><span className="text-[10px] font-medium">History</span></button>
+                    <div className="relative -top-6"><button onClick={() => setView('add')} aria-label="Add new expense" aria-current={view === 'add' ? 'page' : undefined} className={`w-14 h-14 rounded-full bg-gradient-to-tr from-blue-600 to-cyan-600 flex items-center justify-center text-white add-btn-shadow transition-transform hover:scale-105 active:scale-95 ${view === 'add' ? 'ring-4 ring-blue-100 dark:ring-blue-900' : ''}`}><Plus size={28} strokeWidth={3} /></button></div>
+                    <button onClick={() => setView('cards')} aria-current={view === 'cards' ? 'page' : undefined} className={`flex flex-col items-center gap-1 transition-colors ${view === 'cards' ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400'}`}><CreditCard size={24} /><span className="text-[10px] font-medium">Cards</span></button>
+                    <button onClick={() => setView('budgets')} aria-current={view === 'budgets' ? 'page' : undefined} className={`flex flex-col items-center gap-1 transition-colors ${view === 'budgets' ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400'}`}><Target size={24} /><span className="text-[10px] font-medium">Budgets</span></button>
                 </nav>
             </div>
         </div>
